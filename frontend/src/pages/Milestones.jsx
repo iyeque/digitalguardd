@@ -15,7 +15,10 @@ import {
   syncMilestones,
   fetchMilestones,
   imageFileToBase64,
+  getObservations,
+  saveObservations,
 } from "@/lib/milestones";
+import { OBSERVATION_STATUSES } from "@/lib/curriculum-data";
 import { speak } from "@/lib/speech";
 import { trackOpen } from "@/lib/tracking";
 import { getSettings } from "@/lib/voice-settings";
@@ -24,7 +27,11 @@ import {
   CalendarDays, ChevronRight, Sparkles
 } from "lucide-react";
 
-const CATEGORY_ORDER = ["grossMotor", "fineMotor", "cognitive", "emotional"];
+const CATEGORY_ORDER = [
+  "communicationLanguage", "personalSocial", "physicalDevelopment", "literacy",
+  "mathematics", "understandingWorld", "expressiveArts", "lifeSkills",
+  "grossMotor", "fineMotor", "cognitive", "emotional",
+];
 const STATUS_KEYS = ["not-yet", "in-progress", "mastered"];
 
 function ageLabel(months) {
@@ -42,6 +49,10 @@ export default function Milestones() {
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState(null);
   const [activeCat, setActiveCat] = useState(CATEGORY_ORDER[0]);
+  const [observations, setObservations] = useState(() => getObservations());
+  const [observationTarget, setObservationTarget] = useState("");
+  const [observationStatus, setObservationStatus] = useState("noticed");
+  const [observationNote, setObservationNote] = useState("");
   const photoRefs = useRef({});
 
   useEffect(() => { trackOpen("milestones"); }, []);
@@ -102,6 +113,29 @@ export default function Milestones() {
 
   const removePhoto = (id) => update(id, { photo: null });
 
+  const addObservation = () => {
+    if (!observationTarget || !observationNote.trim()) return;
+    const target = MILESTONES.find((m) => m.id === observationTarget);
+    const next = [{
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      targetId: observationTarget,
+      targetLabel: target?.label || "Learning moment",
+      category: target?.category || activeCat,
+      status: observationStatus,
+      note: observationNote.trim(),
+      date: new Date().toISOString().slice(0, 10),
+    }, ...observations];
+    setObservations(next);
+    saveObservations(next);
+    setObservationNote("");
+  };
+
+  const removeObservation = (id) => {
+    const next = observations.filter((item) => item.id !== id);
+    setObservations(next);
+    saveObservations(next);
+  };
+
   const handleSyncPush = async () => {
     setSyncing(true);
     try {
@@ -148,7 +182,7 @@ export default function Milestones() {
                 {childName}'s Growth
               </h3>
               <p className="text-[#8A817C] font-medium mt-1">
-                Tracking milestones like a pediatrician would — month by month.
+                A gentle record of learning, development, and everyday independence — month by month.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -318,6 +352,76 @@ export default function Milestones() {
                 </div>
               );
             })}
+        </div>
+
+        {/* Observation journal */}
+        <div
+          className="rounded-[2rem] p-6 sm:p-8"
+          style={{ background: "#FFFFFF", border: "2px solid #EAE3D9", boxShadow: "0 8px 0 0 #EAE3D9" }}
+          data-testid="observation-journal"
+        >
+          <h4 className="font-display font-bold text-xl text-[#5A524D] flex items-center gap-2 mb-1">
+            <Sparkles size={22} strokeWidth={3} color="#E89D8A" /> Observation journal
+          </h4>
+          <p className="text-sm text-[#8A817C] font-medium mb-4">
+            Capture what you notice in real life. This is evidence for planning, not a diagnosis.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select
+              value={observationTarget}
+              onChange={(e) => setObservationTarget(e.target.value)}
+              data-testid="observation-target"
+              className="rounded-xl border-2 border-[#EAE3D9] px-3 py-2 text-sm font-semibold text-[#5A524D]"
+            >
+              <option value="">Choose a skill or goal…</option>
+              {MILESTONES.filter(relevantForAge).map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
+            <select
+              value={observationStatus}
+              onChange={(e) => setObservationStatus(e.target.value)}
+              data-testid="observation-status"
+              className="rounded-xl border-2 border-[#EAE3D9] px-3 py-2 text-sm font-semibold text-[#5A524D]"
+            >
+              {OBSERVATION_STATUSES.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 mt-3">
+            <textarea
+              value={observationNote}
+              onChange={(e) => setObservationNote(e.target.value)}
+              placeholder="What did you notice? Where did it happen?"
+              data-testid="observation-note"
+              className="flex-1 rounded-xl border-2 border-[#EAE3D9] px-3 py-2 text-sm font-semibold text-[#5A524D] min-h-[72px]"
+            />
+            <button
+              onClick={addObservation}
+              disabled={!observationTarget || !observationNote.trim()}
+              data-testid="observation-add"
+              className="wood-card-coral wood-press rounded-xl px-5 py-3 text-white font-bold disabled:opacity-50"
+            >
+              Add observation
+            </button>
+          </div>
+          {observations.length > 0 && (
+            <div className="space-y-2 mt-5">
+              {observations.slice(0, 8).map((item) => {
+                const status = OBSERVATION_STATUSES.find((s) => s.id === item.status);
+                return (
+                  <div key={item.id} className="rounded-2xl border-2 border-[#EAE3D9] p-3 flex items-start gap-3">
+                    <span className="rounded-full px-2 py-1 text-[10px] font-bold text-white shrink-0" style={{ background: status?.color || "#A1BCE3" }}>{status?.label || "Noticed"}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-bold text-[#5A524D]">{item.targetLabel}</div>
+                      <div className="text-sm text-[#8A817C] font-medium">{item.note}</div>
+                      <div className="text-[10px] text-[#8A817C] font-bold mt-1">{item.date}</div>
+                    </div>
+                    <button onClick={() => removeObservation(item.id)} className="text-[#E89D8A]" aria-label="Remove observation"><Trash2 size={16} /></button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Simple timeline of mastered milestones */}

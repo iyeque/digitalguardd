@@ -109,12 +109,16 @@ let queue = Promise.resolve();
 const SPEAK_DEBOUNCE_MS = 180;
 
 export const speak = async (text, opts = {}) => {
-  // Custom voice clip wins if available for ACTIVE PROFILE
+  const settings = getSettings();
+
+  // Matching caregiver recordings are always the first choice when enabled.
   try {
-    const { activeProfile = "Mom" } = getSettings();
+    const { activeProfile = "Mom" } = settings;
     const scopedKey = `user:${activeProfile.toLowerCase()}:${text.toLowerCase()}`;
-    const played = await tryPlayCustom(scopedKey, opts);
-    if (played) return;
+    if (settings.parentVoiceEnabled !== false) {
+      const played = await tryPlayCustom(scopedKey, opts);
+      if (played) return;
+    }
   } catch (_) {}
 
   // Queue the utterance so rapid taps don't cancel each other
@@ -122,14 +126,20 @@ export const speak = async (text, opts = {}) => {
     await new Promise(r => setTimeout(r, SPEAK_DEBOUNCE_MS));
     stopCustom();
     // Only stop cloud/browser audio if this is a new generation (handled inside providers)
-    const settings = getSettings();
-    if (settings.useCloudTts && (settings.cloudProvider === 'openai')) {
+    const latestSettings = getSettings();
+
+    // Browser/device mode is explicit, not merely a fallback after cloud failure.
+    if (!latestSettings.useCloudTts || latestSettings.cloudProvider === 'browser') {
+      browserSpeak(text, opts);
+      return;
+    }
+    if (latestSettings.cloudProvider === 'openai') {
       try {
         await cloudSpeak(text, opts);
         return;
       } catch (_) { /* fall through */ }
     }
-    if (settings.useCloudTts && (settings.cloudProvider === 'elevenlabs')) {
+    if (latestSettings.cloudProvider === 'elevenlabs') {
       try {
         await elevenSpeak(text, opts);
         return;

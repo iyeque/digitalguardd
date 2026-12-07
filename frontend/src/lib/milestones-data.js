@@ -1,7 +1,10 @@
-// Curated milestone checklist sourced from CDC, AAP, and Raising Children Network
+import { CURRICULUM_CATEGORIES, CURRICULUM_TARGETS } from "@/lib/curriculum-data";
+
+// Curated milestone checklist plus play-based EYFS and life-skills targets.
 // Each entry: id, label, category, ageMin (months), ageMax (months)
 
 export const MILESTONE_CATEGORIES = [
+  ...CURRICULUM_CATEGORIES,
   { id: "grossMotor", label: "Gross Motor", emoji: "🏃", color: "#9CBFA7" },
   { id: "fineMotor",  label: "Fine Motor",  emoji: "✏️", color: "#F2CA7E" },
   { id: "cognitive",  label: "Cognitive",  emoji: "🧩", color: "#A1BCE3" },
@@ -69,6 +72,7 @@ export const MILESTONES = [
   { id: "em_shows_fear", category: "emotional", label: "Shows fear in new situations", ageMin: 24, ageMax: 36 },
   { id: "em_comforts_others", category: "emotional", label: "Offers comfort to a crying friend", ageMin: 36, ageMax: 48 },
   { id: "em_uses_words_feelings", category: "emotional", label: "Uses words to describe feelings", ageMin: 36, ageMax: 48 },
+  ...CURRICULUM_TARGETS,
 ];
 
 export const DEFAULT_MILESTONES = () => {
