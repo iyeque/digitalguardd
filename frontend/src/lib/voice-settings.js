@@ -9,12 +9,14 @@ export const DEFAULTS = {
   volume: 1,
   lang: 'en-US',
   bgMusicEnabled: false, // for rhymes page
-  // Cloud TTS
-  useCloudTts: true,
-  cloudProvider: 'openai', // 'openai' | 'elevenlabs' | 'browser'
+  // Voice routing. Device speech is the safe, predictable default.
+  useCloudTts: false,
+  cloudProvider: 'browser', // 'openai' | 'elevenlabs' | 'browser'
+  voiceRoutingConfigured: true,
   cloudVoice: 'nova',    // OpenAI: alloy|ash|coral|echo|fable|nova|onyx|sage|shimmer
   elevenlabsVoiceId: '21m00Tcm4TlvDq8ikWAM',
   elevenlabsApiKey: '',  // read from Vercel env at build/runtime
+  parentVoiceEnabled: true, // matching caregiver clips always take priority
   // Personalisation
   childName: 'Elise',
   avatar: 'rabbit',
@@ -36,7 +38,13 @@ const read = () => {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
-    return { ...DEFAULTS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    // Older builds persisted cloud-first settings without an explicit routing choice.
+    // Migrate those installs to the safer device-first default once.
+    if (!Object.prototype.hasOwnProperty.call(parsed, 'voiceRoutingConfigured')) {
+      return { ...DEFAULTS, ...parsed, useCloudTts: false, cloudProvider: 'browser', voiceRoutingConfigured: true };
+    }
+    return { ...DEFAULTS, ...parsed };
   } catch (_) { return { ...DEFAULTS }; }
 };
 

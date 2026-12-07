@@ -169,11 +169,11 @@ export default function ParentSettings() {
         </Panel>
 
         {/* TTS engine */}
-        <Panel title="Voice engine" subtitle={cloudAvailable ? "Cloud voices sound much more natural." : "Cloud voices unavailable — using device voices."}>
+        <Panel title="Voice engine" subtitle={cloudAvailable ? "Device voice is the default. Cloud voices can be enabled when you choose." : "Device voice is active. Cloud voices are currently unavailable."}>
           <div className="grid grid-cols-3 gap-3" data-testid="tts-engine-toggle">
             <ToggleCard
               active={settings.useCloudTts && settings.cloudProvider === 'openai'}
-              onClick={() => apply({ useCloudTts: true, cloudProvider: 'openai' })}
+              onClick={() => apply({ useCloudTts: true, cloudProvider: 'openai', voiceRoutingConfigured: true })}
               testId="tts-engine-openai"
               icon={<Cloud size={28} strokeWidth={3} color={settings.useCloudTts && settings.cloudProvider === 'openai' ? '#fff' : '#9CBFA7'} />}
               label="OpenAI"
@@ -182,7 +182,7 @@ export default function ParentSettings() {
             />
             <ToggleCard
               active={settings.useCloudTts && settings.cloudProvider === 'elevenlabs'}
-              onClick={() => apply({ useCloudTts: true, cloudProvider: 'elevenlabs' })}
+              onClick={() => apply({ useCloudTts: true, cloudProvider: 'elevenlabs', voiceRoutingConfigured: true })}
               testId="tts-engine-elevenlabs"
               icon={<Sparkles size={28} strokeWidth={3} color={settings.useCloudTts && settings.cloudProvider === 'elevenlabs' ? '#fff' : '#C4B0DD'} />}
               label="ElevenLabs"
@@ -190,7 +190,7 @@ export default function ParentSettings() {
             />
             <ToggleCard
               active={!settings.useCloudTts}
-              onClick={() => apply({ useCloudTts: false })}
+              onClick={() => apply({ useCloudTts: false, cloudProvider: 'browser', voiceRoutingConfigured: true })}
               testId="tts-engine-browser"
               icon={<Monitor size={28} strokeWidth={3} color={!settings.useCloudTts ? '#fff' : '#A1BCE3'} />}
               label="Device"
@@ -391,7 +391,7 @@ export default function ParentSettings() {
         </Panel>
 
         {/* Custom voice library */}
-        <Panel title="Your own voice clips" subtitle="Record or upload phrases — they'll play automatically when the app says them.">
+        <Panel title="Your own voice clips" subtitle="Matching caregiver recordings always play first. Other narration uses the selected voice engine.">
           <VoiceLibrary childName={settings.childName} activeProfile={settings.activeProfile} />
         </Panel>
 

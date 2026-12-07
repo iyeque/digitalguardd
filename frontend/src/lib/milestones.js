@@ -4,6 +4,7 @@ import { MILESTONES, DEFAULT_MILESTONES } from "@/lib/milestones-data";
 
 const M_KEY = "elise_milestones_v1";
 const AGE_KEY = "elise_child_age_months";
+const OBS_KEY = "elise_observations_v1";
 
 const read = (key, fallback) => {
   try {
@@ -34,6 +35,15 @@ export const getMilestones = () => {
 
 export const saveMilestones = (milestones) => {
   write(M_KEY, milestones);
+};
+
+export const getObservations = () => {
+  const data = read(OBS_KEY, []);
+  return Array.isArray(data) ? data : [];
+};
+
+export const saveObservations = (observations) => {
+  write(OBS_KEY, Array.isArray(observations) ? observations.slice(0, 200) : []);
 };
 
 export const getChildAgeMonths = () => {
