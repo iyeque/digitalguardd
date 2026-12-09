@@ -8,6 +8,7 @@ const MILESTONES_KEY = 'elise_milestones_v1';
 const AGE_KEY = 'elise_child_age_months';
 const OBSERVATIONS_KEY = 'elise_observations_v1';
 const SETTINGS_KEY = 'elise_voice_settings_v1';
+const WEEKLY_RECORDS_KEY = 'elise_weekly_plan_records_v1';
 
 const readJson = (key, fallback = null) => {
   try {
@@ -50,6 +51,7 @@ const localProgressSnapshot = () => ({
   milestones: readJson(MILESTONES_KEY, {}),
   observations: readJson(OBSERVATIONS_KEY, []),
   childAgeMonths: readJson(AGE_KEY, 32),
+  weeklyPlanRecords: readJson(WEEKLY_RECORDS_KEY, []),
   settings: readJson(SETTINGS_KEY, getSettings()),
 });
 
@@ -110,6 +112,7 @@ export const pullAll = async () => {
   if (data.progress) localStorage.setItem(PROGRESS_KEY, JSON.stringify(data.progress));
   if (data.milestones) localStorage.setItem(MILESTONES_KEY, JSON.stringify(data.milestones));
   if (Array.isArray(data.observations)) localStorage.setItem(OBSERVATIONS_KEY, JSON.stringify(data.observations));
+  if (Array.isArray(data.weeklyPlanRecords)) localStorage.setItem(WEEKLY_RECORDS_KEY, JSON.stringify(data.weeklyPlanRecords));
   if (typeof data.childAgeMonths === 'number') localStorage.setItem(AGE_KEY, JSON.stringify(data.childAgeMonths));
   if (data.settings) updateSettings(data.settings);
 

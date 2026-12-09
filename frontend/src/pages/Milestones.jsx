@@ -12,14 +12,14 @@ import {
   saveMilestones,
   getChildAgeMonths,
   setChildAgeMonths,
-  syncMilestones,
-  fetchMilestones,
   imageFileToBase64,
   getObservations,
   saveObservations,
 } from "@/lib/milestones";
 import { OBSERVATION_STATUSES } from "@/lib/curriculum-data";
 import { AGE_BANDS, getPlanForAge } from "@/lib/curriculum-plan";
+import { getCurrentWeekRecords, saveWeeklyRecords, updateWeeklyRecord, WEEKLY_RECORD_STATUS } from "@/lib/weekly-records";
+import { runSync } from "@/lib/sync";
 import { speak } from "@/lib/speech";
 import { trackOpen } from "@/lib/tracking";
 import { getSettings } from "@/lib/voice-settings";
@@ -54,6 +54,7 @@ export default function Milestones() {
   const [observationTarget, setObservationTarget] = useState("");
   const [observationStatus, setObservationStatus] = useState("noticed");
   const [observationNote, setObservationNote] = useState("");
+  const [weeklyRecords, setWeeklyRecords] = useState([]);
   const photoRefs = useRef({});
 
   useEffect(() => { trackOpen("milestones"); }, []);
@@ -77,10 +78,17 @@ export default function Milestones() {
 
   const weeklyPlan = useMemo(() => getPlanForAge(age), [age]);
   const ageBand = AGE_BANDS.find((band) => age >= band.minMonths && age <= band.maxMonths) || AGE_BANDS[0];
+  const currentWeekRecords = useMemo(() => getCurrentWeekRecords(weeklyPlan), [weeklyPlan]);
+  const recordsByActivity = useMemo(() => new Map(weeklyRecords.map((record) => [record.activityId, record])), [weeklyRecords]);
+  const weekSummary = useMemo(() => ({
+    tried: weeklyRecords.filter((record) => record.status === "attempted" || record.status === "repeated").length,
+    skipped: weeklyRecords.filter((record) => record.status === "skipped").length,
+  }), [weeklyRecords]);
 
   useEffect(() => {
     setMs(getMilestones());
-  }, []);
+    setWeeklyRecords(currentWeekRecords);
+  }, [currentWeekRecords]);
 
   const update = (id, patch) => {
     const next = { ...ms, [id]: { ...(ms[id] || {}), ...patch } };
@@ -141,16 +149,28 @@ export default function Milestones() {
   };
 
   const startObservation = (targetId) => {
+    const activity = weeklyPlan.find((item) => item.targetId === targetId);
+    if (activity) {
+      const next = updateWeeklyRecord(weeklyRecords, activity, "attempted");
+      setWeeklyRecords(next);
+      saveWeeklyRecords(next);
+    }
     const target = MILESTONES.find((item) => item.id === targetId);
     if (target) setActiveCat(target.category);
     setObservationTarget(targetId);
     document.querySelector('[data-testid="observation-journal"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const setActivityStatus = (activity, status) => {
+    const next = updateWeeklyRecord(weeklyRecords, activity, status);
+    setWeeklyRecords(next);
+    saveWeeklyRecords(next);
+  };
+
   const handleSyncPush = async () => {
     setSyncing(true);
     try {
-      await syncMilestones(ms);
+      await runSync("push");
       setLastSync(new Date().toLocaleString());
       speak("Growth saved to cloud!");
     } catch (e) {
@@ -163,9 +183,11 @@ export default function Milestones() {
   const handleSyncPull = async () => {
     setSyncing(true);
     try {
-      const remote = await fetchMilestones();
-      setMs(remote);
-      saveMilestones(remote);
+      await runSync("pull");
+      setMs(getMilestones());
+      setObservations(getObservations());
+      setWeeklyRecords(getCurrentWeekRecords(weeklyPlan));
+      setAge(getChildAgeMonths());
       setLastSync(new Date().toLocaleString());
       speak("Growth pulled from cloud!");
     } catch (e) {
@@ -287,9 +309,12 @@ export default function Milestones() {
                 {ageBand.label} · Six flexible invitations for talking, moving, caring, creating, and exploring.
               </p>
             </div>
-            <span className="rounded-full bg-white border-2 border-[#F2CA7E] px-3 py-1 text-xs font-bold text-[#8A817C]">
-              Play, don’t test
-            </span>
+            <div className="text-right">
+              <span className="rounded-full bg-white border-2 border-[#F2CA7E] px-3 py-1 text-xs font-bold text-[#8A817C]">
+                Play, don’t test
+              </span>
+              <div className="text-xs font-bold text-[#8A817C] mt-2">{weekSummary.tried} tried · {weekSummary.skipped} skipped</div>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {weeklyPlan.map((activity) => (
@@ -298,6 +323,11 @@ export default function Milestones() {
                 className="rounded-2xl bg-white border-2 border-[#EAE3D9] p-4"
                 data-testid={`planner-activity-${activity.id}`}
               >
+                {(() => {
+                  const record = recordsByActivity.get(activity.id) || currentWeekRecords.find((item) => item.activityId === activity.id);
+                  const recordStatus = WEEKLY_RECORD_STATUS[record?.status || "planned"];
+                  return (
+                    <>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wide text-[#8A817C]">{activity.day}</div>
@@ -309,13 +339,24 @@ export default function Milestones() {
                 <p className="text-sm text-[#5A524D] font-medium mt-2">{activity.invitation}</p>
                 <div className="text-xs text-[#8A817C] mt-2"><strong>Use:</strong> {activity.materials}</div>
                 <div className="text-xs text-[#8A817C] mt-1"><strong>Notice:</strong> {activity.lookFor}</div>
-                <button
-                  onClick={() => startObservation(activity.targetId)}
-                  className="wood-press wood-card-coral rounded-xl px-3 py-2 mt-3 text-white text-xs font-bold"
-                  data-testid={`planner-log-${activity.id}`}
-                >
-                  Log an observation
-                </button>
+                <div className="flex flex-wrap items-center gap-2 mt-3">
+                  <span className="rounded-full px-2 py-1 text-[10px] font-bold text-[#5A524D]" style={{ background: recordStatus.color }}>
+                    {recordStatus.label}
+                  </span>
+                  <button onClick={() => setActivityStatus(activity, "attempted")} className="rounded-xl border-2 border-[#A1BCE3] px-3 py-2 text-xs font-bold text-[#5A524D]" data-testid={`planner-attempt-${activity.id}`}>Tried it</button>
+                  <button onClick={() => setActivityStatus(activity, "repeated")} className="rounded-xl border-2 border-[#9CBFA7] px-3 py-2 text-xs font-bold text-[#5A524D]" data-testid={`planner-repeat-${activity.id}`}>Did it again</button>
+                  <button onClick={() => setActivityStatus(activity, "skipped")} className="rounded-xl border-2 border-[#F2CA7E] px-3 py-2 text-xs font-bold text-[#5A524D]" data-testid={`planner-skip-${activity.id}`}>Skip this week</button>
+                  <button
+                    onClick={() => startObservation(activity.targetId)}
+                    className="wood-press wood-card-coral rounded-xl px-3 py-2 text-white text-xs font-bold"
+                    data-testid={`planner-log-${activity.id}`}
+                  >
+                    Log an observation
+                  </button>
+                </div>
+                    </>
+                  );
+                })()}
               </div>
             ))}
           </div>
