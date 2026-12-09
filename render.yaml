@@ -9,8 +9,8 @@ services:
     startCommand: |
       if [ ! -f en_US-amy-low.onnx ]; then
         echo "Downloading Piper model..."
-        curl -L -o en_US-amy-low.onnx https://github.com/rhasspy/piper/releases/download/v0.0.2/en_US-amy-low.onnx
-        curl -L -o en_US-amy-low.onnx.json https://github.com/rhasspy/piper/releases/download/v0.0.2/en_US-amy-low.onnx.json
+        curl -fL -o en_US-amy-low.onnx https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/amy/low/en_US-amy-low.onnx?download=true
+        curl -fL -o en_US-amy-low.onnx.json https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/amy/low/en_US-amy-low.onnx.json?download=true
       fi
       gunicorn server:app --workers 1 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:$PORT
     envVars:

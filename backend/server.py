@@ -39,9 +39,9 @@ if mongo_url:
 else:
     logging.info("MONGO_URL not found. Persistence disabled.")
 
-# Load Piper voice
-# Make sure en_US-amy-low.onnx and its json config are in the backend folder
-MODEL_PATH = "en_US-amy-low.onnx"
+# Load Piper voice. Render's rootDir is normally the backend folder, but an
+# absolute path keeps startup reliable across local, Render, and shell runs.
+MODEL_PATH = os.environ.get("PIPER_MODEL_PATH", str(ROOT_DIR / "en_US-amy-low.onnx"))
 try:
     logging.info("Initializing Piper voice...")
     voice = PiperVoice.load(MODEL_PATH)
