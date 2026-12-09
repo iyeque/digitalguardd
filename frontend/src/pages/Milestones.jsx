@@ -19,6 +19,7 @@ import {
   saveObservations,
 } from "@/lib/milestones";
 import { OBSERVATION_STATUSES } from "@/lib/curriculum-data";
+import { AGE_BANDS, getPlanForAge } from "@/lib/curriculum-plan";
 import { speak } from "@/lib/speech";
 import { trackOpen } from "@/lib/tracking";
 import { getSettings } from "@/lib/voice-settings";
@@ -73,6 +74,9 @@ export default function Milestones() {
     const mastered = relevant.filter((m) => ms[m.id]?.status === "mastered").length;
     return { total: relevant.length, mastered };
   }, [ms, age]);
+
+  const weeklyPlan = useMemo(() => getPlanForAge(age), [age]);
+  const ageBand = AGE_BANDS.find((band) => age >= band.minMonths && age <= band.maxMonths) || AGE_BANDS[0];
 
   useEffect(() => {
     setMs(getMilestones());
@@ -134,6 +138,13 @@ export default function Milestones() {
     const next = observations.filter((item) => item.id !== id);
     setObservations(next);
     saveObservations(next);
+  };
+
+  const startObservation = (targetId) => {
+    const target = MILESTONES.find((item) => item.id === targetId);
+    if (target) setActiveCat(target.category);
+    setObservationTarget(targetId);
+    document.querySelector('[data-testid="observation-journal"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleSyncPush = async () => {
@@ -261,6 +272,56 @@ export default function Milestones() {
               </span>
             )}
           </div>
+        </div>
+
+        {/* Curriculum Planner v1 */}
+        <div
+          className="rounded-[2rem] p-6 sm:p-8"
+          style={{ background: "#FFF7E8", border: "2px solid #F2CA7E", boxShadow: "0 8px 0 0 #E8D4A5" }}
+          data-testid="curriculum-planner"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+            <div>
+              <h4 className="font-display font-bold text-xl sm:text-2xl text-[#5A524D]">This week’s play plan</h4>
+              <p className="text-sm text-[#8A817C] font-medium mt-1">
+                {ageBand.label} · Six flexible invitations for talking, moving, caring, creating, and exploring.
+              </p>
+            </div>
+            <span className="rounded-full bg-white border-2 border-[#F2CA7E] px-3 py-1 text-xs font-bold text-[#8A817C]">
+              Play, don’t test
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {weeklyPlan.map((activity) => (
+              <div
+                key={activity.id}
+                className="rounded-2xl bg-white border-2 border-[#EAE3D9] p-4"
+                data-testid={`planner-activity-${activity.id}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wide text-[#8A817C]">{activity.day}</div>
+                    <div className="font-display font-bold text-lg text-[#5A524D] mt-1">{activity.title}</div>
+                  </div>
+                  <span className="text-xs font-bold text-[#8A817C] whitespace-nowrap">{activity.duration}</span>
+                </div>
+                <div className="text-xs font-bold text-[#9CBFA7] mt-2">{activity.categoryLabel}</div>
+                <p className="text-sm text-[#5A524D] font-medium mt-2">{activity.invitation}</p>
+                <div className="text-xs text-[#8A817C] mt-2"><strong>Use:</strong> {activity.materials}</div>
+                <div className="text-xs text-[#8A817C] mt-1"><strong>Notice:</strong> {activity.lookFor}</div>
+                <button
+                  onClick={() => startObservation(activity.targetId)}
+                  className="wood-press wood-card-coral rounded-xl px-3 py-2 mt-3 text-white text-xs font-bold"
+                  data-testid={`planner-log-${activity.id}`}
+                >
+                  Log an observation
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-[#8A817C] font-medium mt-4">
+            Follow Elise’s interest, stop when she has had enough, and repeat favourite activities across the week.
+          </p>
         </div>
 
         {/* Milestone list for active category */}

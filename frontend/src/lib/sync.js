@@ -49,7 +49,7 @@ const localProgressSnapshot = () => ({
   progress: readJson(PROGRESS_KEY, {}),
   milestones: readJson(MILESTONES_KEY, {}),
   observations: readJson(OBSERVATIONS_KEY, []),
-  childAgeMonths: readJson(AGE_KEY, 27),
+  childAgeMonths: readJson(AGE_KEY, 32),
   settings: readJson(SETTINGS_KEY, getSettings()),
 });
 

@@ -48,8 +48,11 @@ export const saveObservations = (observations) => {
 };
 
 export const getChildAgeMonths = () => {
-  const raw = read(AGE_KEY, 27);
-  return typeof raw === "number" ? raw : 27;
+  const raw = read(AGE_KEY, null);
+  // 27 was the original placeholder default. Migrate that untouched value to
+  // Elise's current age while preserving any deliberate parent adjustment.
+  if (raw === null || raw === 27) return 32;
+  return typeof raw === "number" ? raw : 32;
 };
 
 export const setChildAgeMonths = (months) => {
