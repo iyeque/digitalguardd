@@ -17,6 +17,8 @@ export const DEFAULTS = {
   elevenlabsVoiceId: '21m00Tcm4TlvDq8ikWAM',
   elevenlabsApiKey: '',  // read from Vercel env at build/runtime
   parentVoiceEnabled: true, // matching caregiver clips always take priority
+  parentVoiceMode: 'preferred', // exact parent clips first, then device speech
+  parentVoiceConsent: false, // future cloud cloning requires explicit consent
   // Personalisation
   childName: 'Elise',
   avatar: 'rabbit',

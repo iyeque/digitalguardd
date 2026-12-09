@@ -5,13 +5,13 @@ import { Input } from "@/components/ui/input";
 import { getSettings, updateSettings, DEFAULTS, listVoices } from "@/lib/voice-settings";
 import { sayTest } from "@/lib/speech";
 import { AVATARS, AI_MODELS } from "@/lib/data";
-import { pushProgress, pushClips, pullAll } from "@/lib/sync";
+import { getSyncStatus, isSyncEnabled, runSync } from "@/lib/sync";
+import { API_BASE } from "@/lib/backend-config";
 import { Volume2, User, UserRound, Maximize2, Cloud, Monitor, CloudUpload, CloudDownload, Cpu, DownloadCloud, Sparkles, Heart } from "lucide-react";
 import VoiceLibrary from "@/components/elise/VoiceLibrary";
 import { ELEVENLABS_VOICES } from "@/lib/tts-elevenlabs";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || `${window.location.protocol}//${window.location.hostname}:8001`;
-const API = `${BACKEND_URL}/api`;
+const API = API_BASE;
 
 export default function ParentSettings() {
   const [settings, setSettings] = useState(getSettings());
@@ -19,6 +19,7 @@ export default function ParentSettings() {
   const [cloudVoices, setCloudVoices] = useState([]);
   const [cloudAvailable, setCloudAvailable] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(getSyncStatus());
   const [downloadProgress, setDownloadProgress] = useState(null);
 
   useEffect(() => {
@@ -44,18 +45,31 @@ export default function ParentSettings() {
 
   const handlePush = async () => {
     setSyncing(true);
-    await pushProgress();
-    await pushClips();
-    setSyncing(false);
-    alert("Data pushed to cloud!");
+    try {
+      await runSync('push');
+      setSyncStatus(getSyncStatus());
+      alert("Progress and voice data pushed to cloud!");
+    } catch (error) {
+      setSyncStatus(getSyncStatus());
+      alert(`Cloud sync failed: ${error.message}`);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handlePull = async () => {
     setSyncing(true);
-    await pullAll();
-    setSettings(getSettings());
-    setSyncing(false);
-    alert("Data pulled from cloud!");
+    try {
+      await runSync('pull');
+      setSettings(getSettings());
+      setSyncStatus(getSyncStatus());
+      alert("Progress and voice data restored from cloud!");
+    } catch (error) {
+      setSyncStatus(getSyncStatus());
+      alert(`Cloud restore failed: ${error.message}`);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handleDownloadModel = async () => {
@@ -165,6 +179,12 @@ export default function ParentSettings() {
                 </button>
               </div>
             )}
+            <div className="mt-4 rounded-2xl bg-[#FDFBF7] border-2 border-[#EAE3D9] p-4 text-sm text-[#5A524D]" data-testid="sync-status">
+              <div className="font-bold">{isSyncEnabled() ? 'Recovery sync is ready' : 'Enter a sync code to enable recovery'}</div>
+              {syncStatus.lastSuccessAt && <div className="text-[#8A817C] mt-1">Last successful sync: {new Date(syncStatus.lastSuccessAt).toLocaleString()}</div>}
+              {syncStatus.lastError && <div className="text-[#E89D8A] font-bold mt-1">Last sync error: {syncStatus.lastError}</div>}
+              <div className="text-[#8A817C] mt-1">Includes growth milestones, observations, age, settings, and parent voice clips.</div>
+            </div>
           </div>
         </Panel>
 
@@ -390,8 +410,28 @@ export default function ParentSettings() {
           </button>
         </Panel>
 
+        {/* Parent voice preference */}
+        <Panel title="Parent voice preference" subtitle="Use your recordings wherever the app has an exact matching phrase.">
+          <div className="flex items-center justify-between gap-4 rounded-2xl bg-[#FFF9F5] border-2 border-[#E89D8A] p-4">
+            <div>
+              <div className="font-bold text-[#5A524D]">Parent recordings first</div>
+              <div className="text-sm text-[#8A817C]">Missing phrases safely fall back to the device voice.</div>
+            </div>
+            <button
+              onClick={() => apply({ parentVoiceEnabled: settings.parentVoiceEnabled === false })}
+              data-testid="parent-voice-toggle"
+              className={`wood-press rounded-full px-5 py-3 font-display font-bold ${settings.parentVoiceEnabled !== false ? 'wood-card-coral text-white' : 'wood-card text-[#5A524D]'}`}
+            >
+              {settings.parentVoiceEnabled !== false ? 'On' : 'Off'}
+            </button>
+          </div>
+          <div className="mt-4 rounded-2xl bg-[#FDFBF7] border-2 border-[#EAE3D9] p-4 text-sm text-[#5A524D]">
+            <strong>About voice cloning:</strong> these local recordings are reusable phrase clips, not an AI clone. The app will not upload them or create new speech in a parent’s voice without a separate, explicit consent and cloud-provider setup.
+          </div>
+        </Panel>
+
         {/* Custom voice library */}
-        <Panel title="Your own voice clips" subtitle="Matching caregiver recordings always play first. Other narration uses the selected voice engine.">
+        <Panel title="Your parent voice pack" subtitle="Record the common phrases the learning system can reuse throughout the app.">
           <VoiceLibrary childName={settings.childName} activeProfile={settings.activeProfile} />
         </Panel>
 

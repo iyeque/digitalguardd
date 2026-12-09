@@ -1,7 +1,7 @@
 import { getSettings, inferGender } from "@/lib/voice-settings";
 import { cloudSpeak, stopCloudAudio, warmCloud } from "@/lib/tts-client";
 import { elevenSpeak, stopElevenAudio } from "@/lib/tts-elevenlabs";
-import { tryPlayCustom, stopCustom } from "@/lib/voice-clips";
+import { tryPlayCustom, hasClip, stopCustom } from "@/lib/voice-clips";
 
 let voicesCache = null;
 let voicesVersion = 0;
@@ -110,12 +110,14 @@ const SPEAK_DEBOUNCE_MS = 180;
 
 export const speak = async (text, opts = {}) => {
   const settings = getSettings();
+  let matchingParentClip = false;
 
   // Matching caregiver recordings are always the first choice when enabled.
   try {
     const { activeProfile = "Mom" } = settings;
     const scopedKey = `user:${activeProfile.toLowerCase()}:${text.toLowerCase()}`;
     if (settings.parentVoiceEnabled !== false) {
+      matchingParentClip = await hasClip(scopedKey);
       const played = await tryPlayCustom(scopedKey, opts);
       if (played) return;
     }
@@ -130,6 +132,12 @@ export const speak = async (text, opts = {}) => {
 
     // Browser/device mode is explicit, not merely a fallback after cloud failure.
     if (!latestSettings.useCloudTts || latestSettings.cloudProvider === 'browser') {
+      browserSpeak(text, opts);
+      return;
+    }
+    // A parent clip was available but could not be played. Keep the fallback
+    // private and predictable rather than routing that phrase to the cloud.
+    if (matchingParentClip) {
       browserSpeak(text, opts);
       return;
     }
