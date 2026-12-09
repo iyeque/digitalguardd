@@ -1,6 +1,7 @@
 // Milestone tracker helpers — localStorage + cloud sync
 
 import { MILESTONES, DEFAULT_MILESTONES } from "@/lib/milestones-data";
+import { API_BASE, getSyncUserId } from "@/lib/backend-config";
 
 const M_KEY = "elise_milestones_v1";
 const AGE_KEY = "elise_child_age_months";
@@ -55,17 +56,9 @@ export const setChildAgeMonths = (months) => {
   write(AGE_KEY, Math.max(12, Math.min(60, months)));
 };
 
-const API_BASE = (() => {
-  try {
-    // use same backend url logic as ParentSettings
-    const url = new URL(window.location.href);
-    if (url.hostname !== "localhost") return "https://elise-learns-backend.onrender.com/api";
-  } catch (_) {}
-  return "http://localhost:8001/api";
-})();
-
 export async function syncMilestones(milestones) {
-  const user_id = localStorage.getItem("elise_sync_user_id") || "default";
+  const user_id = getSyncUserId();
+  if (!user_id) throw new Error("Sync code is not configured");
   const res = await fetch(`${API_BASE}/milestones`, {
     method: "POST",
     headers: {
@@ -79,7 +72,8 @@ export async function syncMilestones(milestones) {
 }
 
 export async function fetchMilestones() {
-  const user_id = localStorage.getItem("elise_sync_user_id") || "default";
+  const user_id = getSyncUserId();
+  if (!user_id) throw new Error("Sync code is not configured");
   const res = await fetch(`${API_BASE}/milestones`, {
     headers: { "user-id": user_id },
   });

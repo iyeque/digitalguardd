@@ -59,6 +59,8 @@ export const getClipBlob = async (phrase) => {
   } catch (_) { return null; }
 };
 
+export const hasClip = async (phrase) => Boolean(await getClipBlob(phrase));
+
 export const getStoryClipBlob = async (profileId, storyId, lineIdx) => {
   return getClipBlob(`story:${profileId}:${storyId}:${lineIdx}`);
 };

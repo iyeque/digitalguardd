@@ -1,97 +1,139 @@
-// Sync Service: Handles pushing/pulling data between local storage/IndexedDB and the Backend.
-import { getSettings, updateSettings } from "./voice-settings";
-import { saveClip, listClips, getClipBlob } from "./voice-clips";
+// Sync Service: localStorage/IndexedDB <-> the FastAPI recovery backend.
+import { getSettings, updateSettings } from './voice-settings';
+import { saveClip, listClips, getClipBlob } from './voice-clips';
+import { API_BASE, getSyncUserId, SYNC_STATUS_KEY } from './backend-config';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || `${window.location.protocol}//${window.location.hostname}:8001`;
-const API = `${BACKEND_URL}/api`;
+const PROGRESS_KEY = 'elise_learns_progress_v1';
+const MILESTONES_KEY = 'elise_milestones_v1';
+const AGE_KEY = 'elise_child_age_months';
+const OBSERVATIONS_KEY = 'elise_observations_v1';
+const SETTINGS_KEY = 'elise_voice_settings_v1';
 
-const getUserId = () => getSettings().syncId || null;
-
-export const isSyncEnabled = () => !!getUserId();
-
-// Convert Blob to Base64 string
-const blobToBase64 = (blob) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result.split(',')[1]);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-};
-
-// Convert Base64 string back to Blob
-const base64ToBlob = async (b64, type = 'audio/ogg; codecs=opus') => {
-  const res = await fetch(`data:${type};base64,${b64}`);
-  return await res.blob();
-};
-
-export const pushProgress = async () => {
-  const userId = getUserId();
-  if (!userId) return;
-
-  const progress = localStorage.getItem('elise_learns_progress_v1');
-  const settings = localStorage.getItem('elise_voice_settings_v1');
-  
+const readJson = (key, fallback = null) => {
   try {
-    await fetch(`${API}/sync/progress`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'user-id': userId },
-      body: JSON.stringify({
-        data: { progress: JSON.parse(progress), settings: JSON.parse(settings) }
-      })
-    });
-  } catch (e) { console.error("Sync push failed", e); }
-};
-
-export const pushClips = async () => {
-  const userId = getUserId();
-  if (!userId) return;
-
-  const clips = await listClips();
-  for (const clip of clips) {
-    const blob = await getClipBlob(clip.phrase);
-    if (!blob) continue;
-    
-    const b64 = await blobToBase64(blob);
-    try {
-      await fetch(`${API}/sync/clips`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'user-id': userId },
-        body: JSON.stringify({
-          phrase: clip.phrase,
-          audio_base64: b64,
-          label: clip.label
-        })
-      });
-    } catch (e) { console.error(`Clip upload failed for ${clip.phrase}`, e); }
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (_) {
+    return fallback;
   }
 };
 
-export const pullAll = async () => {
-  const userId = getUserId();
-  if (!userId) return;
-
+const writeStatus = (patch) => {
   try {
-    // 1. Pull Progress & Settings
-    const prRes = await fetch(`${API}/sync/progress`, {
-      headers: { 'user-id': userId }
-    });
-    if (prRes.ok) {
-      const data = await prRes.json();
-      if (data.progress) localStorage.setItem('elise_learns_progress_v1', JSON.stringify(data.progress));
-      if (data.settings) updateSettings(data.settings);
-    }
+    const current = readJson(SYNC_STATUS_KEY, {});
+    localStorage.setItem(SYNC_STATUS_KEY, JSON.stringify({ ...current, ...patch }));
+  } catch (_) {}
+};
 
-    // 2. Pull Clips
-    const clRes = await fetch(`${API}/sync/clips`, {
-      headers: { 'user-id': userId }
+export const getSyncStatus = () => readJson(SYNC_STATUS_KEY, {});
+export const isSyncEnabled = () => !!getSyncUserId();
+
+const syncHeaders = (userId, json = false) => ({
+  ...(json ? { 'Content-Type': 'application/json' } : {}),
+  'user-id': userId,
+});
+
+const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onloadend = () => resolve(reader.result.split(',')[1]);
+  reader.onerror = reject;
+  reader.readAsDataURL(blob);
+});
+
+const base64ToBlob = async (b64, type = 'audio/ogg; codecs=opus') => {
+  const res = await fetch(`data:${type};base64,${b64}`);
+  return res.blob();
+};
+
+const localProgressSnapshot = () => ({
+  progress: readJson(PROGRESS_KEY, {}),
+  milestones: readJson(MILESTONES_KEY, {}),
+  observations: readJson(OBSERVATIONS_KEY, []),
+  childAgeMonths: readJson(AGE_KEY, 27),
+  settings: readJson(SETTINGS_KEY, getSettings()),
+});
+
+export const pushProgress = async () => {
+  const userId = getSyncUserId();
+  if (!userId) return { ok: false, skipped: true, reason: 'missing-sync-id' };
+
+  const response = await fetch(`${API_BASE}/sync/progress`, {
+    method: 'POST',
+    headers: syncHeaders(userId, true),
+    body: JSON.stringify({ data: localProgressSnapshot() }),
+  });
+  if (!response.ok) throw new Error(`Progress sync failed: ${response.status}`);
+  return response.json();
+};
+
+export const pushClips = async () => {
+  const userId = getSyncUserId();
+  if (!userId) return { ok: false, skipped: true, reason: 'missing-sync-id' };
+
+  const clips = await listClips();
+  let uploaded = 0;
+  for (const clip of clips) {
+    const blob = await getClipBlob(clip.phrase);
+    if (!blob) continue;
+    const b64 = await blobToBase64(blob);
+    const response = await fetch(`${API_BASE}/sync/clips`, {
+      method: 'POST',
+      headers: syncHeaders(userId, true),
+      body: JSON.stringify({
+        phrase: clip.phrase,
+        audio_base64: b64,
+        label: clip.label,
+      }),
     });
-    if (clRes.ok) {
-      const { clips } = await clRes.json();
-      for (const clip of clips) {
-        const blob = await base64ToBlob(clip.audio_base64);
-        await saveClip(clip.phrase, blob, clip.label);
-      }
-    }
-  } catch (e) { console.error("Sync pull failed", e); }
+    if (!response.ok) throw new Error(`Clip sync failed: ${response.status}`);
+    uploaded += 1;
+  }
+  return { ok: true, uploaded };
+};
+
+export const pushAll = async () => {
+  const result = { progress: await pushProgress(), clips: await pushClips() };
+  writeStatus({ lastSuccessAt: new Date().toISOString(), lastError: null });
+  return result;
+};
+
+export const pullAll = async () => {
+  const userId = getSyncUserId();
+  if (!userId) return { ok: false, skipped: true, reason: 'missing-sync-id' };
+
+  const progressResponse = await fetch(`${API_BASE}/sync/progress`, {
+    headers: syncHeaders(userId),
+  });
+  if (!progressResponse.ok) throw new Error(`Progress restore failed: ${progressResponse.status}`);
+
+  const data = await progressResponse.json();
+  if (data.progress) localStorage.setItem(PROGRESS_KEY, JSON.stringify(data.progress));
+  if (data.milestones) localStorage.setItem(MILESTONES_KEY, JSON.stringify(data.milestones));
+  if (Array.isArray(data.observations)) localStorage.setItem(OBSERVATIONS_KEY, JSON.stringify(data.observations));
+  if (typeof data.childAgeMonths === 'number') localStorage.setItem(AGE_KEY, JSON.stringify(data.childAgeMonths));
+  if (data.settings) updateSettings(data.settings);
+
+  const clipsResponse = await fetch(`${API_BASE}/sync/clips`, {
+    headers: syncHeaders(userId),
+  });
+  if (!clipsResponse.ok) throw new Error(`Voice restore failed: ${clipsResponse.status}`);
+
+  const { clips = [] } = await clipsResponse.json();
+  for (const clip of clips) {
+    const blob = await base64ToBlob(clip.audio_base64, clip.mime_type || 'audio/ogg; codecs=opus');
+    await saveClip(clip.phrase, blob, clip.label);
+  }
+
+  writeStatus({ lastSuccessAt: new Date().toISOString(), lastError: null });
+  return { ok: true, clips: clips.length };
+};
+
+export const runSync = async (direction = 'push') => {
+  try {
+    const result = direction === 'pull' ? await pullAll() : await pushAll();
+    return result;
+  } catch (error) {
+    writeStatus({ lastError: error.message, lastErrorAt: new Date().toISOString() });
+    throw error;
+  }
 };

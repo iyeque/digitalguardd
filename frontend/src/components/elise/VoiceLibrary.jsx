@@ -8,6 +8,10 @@ const PRESETS = [
   "Try again.",
   "All done!",
   "Let's play.",
+  "Let's learn together.",
+  "Here is today's activity.",
+  "Listen carefully.",
+  "Choose an activity.",
   "I love you.",
 ];
 
@@ -85,7 +89,7 @@ export default function VoiceLibrary({ childName, activeProfile }) {
           Currently recording for: <span className="text-[#E89D8A] uppercase">{activeProfile}</span>
         </p>
         <p className="text-xs text-[#8A817C] mt-1">
-          Record phrases in your own voice. The child will hear the version from the active caregiver.
+          These recordings form the parent voice pack. Matching phrases are used across learning activities, stories, rhymes, and the growth journal before any computer or cloud voice.
         </p>
       </div>
 
