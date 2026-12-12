@@ -1,11 +1,11 @@
-// Hybrid TTS client: cloud (OpenAI via /api/tts OR ElevenLabs direct) with browser-TTS fallback.
+// Hybrid TTS client: Google Cloud via Render, with Piper on Render as fallback.
 // Generation-tracked to prevent overlapping/echo when many calls fire fast.
 import { getSettings } from "@/lib/voice-settings";
-import { elevenSpeak, stopElevenAudio } from "@/lib/tts-elevenlabs";
+import { stopElevenAudio } from "@/lib/tts-elevenlabs";
+import { API_BASE } from "@/lib/backend-config";
 import { tryPlayCustom, stopCustom } from "@/lib/voice-clips";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || `${window.location.protocol}//${window.location.hostname}:8001`;
-const API = `${BACKEND_URL}/api`;
+const API = API_BASE;
 
 const audioCache = new Map();   // key -> blob URL
 let currentAudio = null;
@@ -25,13 +25,13 @@ export const stopCloudAudio = () => {
   stopElevenAudio();
 };
 
-const fetchAudio = async (text, voice, speed) => {
-  const k = cacheKey(text, voice, speed);
+const fetchAudio = async (text, provider, voice, speed) => {
+  const k = `${provider}|${cacheKey(text, voice, speed)}`;
   if (audioCache.has(k)) return audioCache.get(k);
   const r = await fetch(`${API}/tts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, voice, speed }),
+    body: JSON.stringify({ text, provider, voice, speed }),
   });
   if (!r.ok) throw new Error(`TTS ${r.status}`);
   const blob = await r.blob();
@@ -45,21 +45,17 @@ const fetchAudio = async (text, voice, speed) => {
   return url;
 };
 
-export const cloudSpeak = async (text, opts = {}) => {
+export const cloudSpeak = async (text, opts = {}, providerOverride = null) => {
   const settings = getSettings();
   if (!settings.useCloudTts) throw new Error('cloud-tts-disabled');
-  const provider = settings.cloudProvider || 'openai';
+  const provider = providerOverride || settings.cloudProvider || 'google';
 
-  if (provider === 'elevenlabs') {
-    return elevenSpeak(text, opts);
-  }
-
-  // default: OpenAI via backend
+  // Google Cloud via backend; the backend falls back to Piper if Google is unavailable.
   stopCloudAudio();
   const myGen = ++generation;
   let url;
   try {
-    url = await fetchAudio(text, settings.cloudVoice || 'nova', settings.rate || 1.0);
+    url = await fetchAudio(text, provider, settings.cloudVoice || 'en-US-Neural2-F', settings.rate || 1.0);
     setBackendAvailable(true);
   } catch (err) {
     setBackendAvailable(false);
@@ -80,6 +76,8 @@ export const cloudSpeak = async (text, opts = {}) => {
     audio.play().catch(reject);
   });
 };
+
+export const piperSpeak = (text, opts = {}) => cloudSpeak(text, opts, 'piper');
 
 let warmInit = false;
 

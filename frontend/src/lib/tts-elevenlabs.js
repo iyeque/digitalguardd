@@ -1,8 +1,7 @@
-// ElevenLabs direct TTS — browser → ElevenLabs API.
-// Requires Vercel env: REACT_APP_ELEVENLABS_API_KEY
+// ElevenLabs TTS through the Render backend proxy.
+// The API key remains server-side in ELEVENLABS_API_KEY.
 import { getSettings } from "@/lib/voice-settings";
-
-const ELEVENLABS_URL = 'https://api.elevenlabs.io/v1';
+import { API_BASE } from "@/lib/backend-config";
 
 // Hardcoded free-tier voices (stable IDs).
 export const ELEVENLABS_VOICES = [
@@ -31,7 +30,6 @@ export const stopElevenAudio = () => {
 export const elevenSpeak = async (text, opts = {}) => {
   const settings = getSettings();
   console.log('[EL] speak request', settings.elevenlabsVoiceId, text.slice(0, 40));
-  if (!settings.elevenlabsApiKey) throw new Error('missing-elevenlabs-key');
   if (!settings.elevenlabsVoiceId) throw new Error('missing-elevenlabs-voice');
 
   const key = `${settings.elevenlabsVoiceId}|${settings.rate || 1.0}|${text}`;
@@ -41,23 +39,21 @@ export const elevenSpeak = async (text, opts = {}) => {
   }
 
   const myGen = ++generation;
-  const r = await fetch(`${ELEVENLABS_URL}/text-to-speech/${settings.elevenlabsVoiceId}`, {
+  const r = await fetch(`${API_BASE}/tts/elevenlabs`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'xi-api-key': settings.elevenlabsApiKey,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       text,
-      model_id: 'eleven_turbo_v2_5',
-      voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+      voice: settings.elevenlabsVoiceId,
+      speed: settings.rate || 1.0,
+      provider: 'elevenlabs',
     }),
   });
 
   if (!r.ok) {
     const t = await r.text();
     console.error('[EL] failed', settings.elevenlabsVoiceId, r.status, t);
-    throw new Error(`ElevenLabs ${r.status}: ${t}`);
+    throw new Error(`ElevenLabs ${r.status}`);
   }
 
   const blob = await r.blob();

@@ -192,11 +192,11 @@ export default function ParentSettings() {
         <Panel title="Voice engine" subtitle={cloudAvailable ? "Device voice is the default. Cloud voices can be enabled when you choose." : "Device voice is active. Cloud voices are currently unavailable."}>
           <div className="grid grid-cols-3 gap-3" data-testid="tts-engine-toggle">
             <ToggleCard
-              active={settings.useCloudTts && settings.cloudProvider === 'openai'}
-              onClick={() => apply({ useCloudTts: true, cloudProvider: 'openai', voiceRoutingConfigured: true })}
-              testId="tts-engine-openai"
-              icon={<Cloud size={28} strokeWidth={3} color={settings.useCloudTts && settings.cloudProvider === 'openai' ? '#fff' : '#9CBFA7'} />}
-              label="OpenAI"
+              active={settings.useCloudTts && settings.cloudProvider === 'google'}
+              onClick={() => apply({ useCloudTts: true, cloudProvider: 'google', voiceRoutingConfigured: true })}
+              testId="tts-engine-google"
+              icon={<Cloud size={28} strokeWidth={3} color={settings.useCloudTts && settings.cloudProvider === 'google' ? '#fff' : '#9CBFA7'} />}
+              label="Google TTS"
               activeClass="wood-card-sage"
               disabled={!cloudAvailable}
             />
@@ -217,8 +217,8 @@ export default function ParentSettings() {
               activeClass="wood-card-blue"
             />
           </div>
-          {settings.useCloudTts && settings.cloudProvider === 'elevenlabs' && !settings.elevenlabsApiKey && (
-            <div className="mt-3 text-sm font-bold text-[#E89D8A]">Set REACT_APP_ELEVENLABS_API_KEY in Vercel to enable ElevenLabs voices.</div>
+          {settings.useCloudTts && settings.cloudProvider === 'elevenlabs' && (
+            <div className="mt-3 text-sm font-bold text-[#E89D8A]">ElevenLabs uses the secure Render backend. Set ELEVENLABS_API_KEY in Render to enable it.</div>
           )}
         </Panel>
 
@@ -243,7 +243,7 @@ export default function ParentSettings() {
         )}
 
         {/* ElevenLabs voice picker */}
-        {settings.useCloudTts && settings.cloudProvider === 'elevenlabs' && settings.elevenlabsApiKey && (
+        {settings.useCloudTts && settings.cloudProvider === 'elevenlabs' && (
           <Panel title="ElevenLabs voice" subtitle="Male or female — pick the narrator.">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="elevenlabs-voice-grid">
               {ELEVENLABS_VOICES.map(v => (

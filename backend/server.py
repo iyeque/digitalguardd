@@ -65,29 +65,102 @@ class ClipSync(BaseModel):
 # ---------- TTS ----------
 class TtsRequest(BaseModel):
     text: str = Field(min_length=1, max_length=400)
+    provider: str = Field(default="piper", max_length=32)
+    voice: Optional[str] = Field(default=None, max_length=120)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+GOOGLE_TTS_API_KEY = os.environ.get("GOOGLE_TTS_API_KEY", "").strip()
+
+async def synthesize_piper(text: str) -> bytes:
+    if not voice:
+        raise HTTPException(status_code=503, detail="Piper voice not loaded")
+    output = io.BytesIO()
+    voice.synthesize(text, output)
+    return output.getvalue()
+
+async def synthesize_google(text: str, voice_name: Optional[str], speed: float) -> bytes:
+    if not GOOGLE_TTS_API_KEY:
+        raise RuntimeError("Google TTS is not configured")
+    payload = {
+        "input": {"text": text},
+        "voice": {
+            "languageCode": "en-US",
+            "name": voice_name or "en-US-Neural2-F",
+        },
+        "audioConfig": {
+            "audioEncoding": "MP3",
+            "speakingRate": speed,
+        },
+    }
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.post(
+            "https://texttospeech.googleapis.com/v1/text:synthesize",
+            params={"key": GOOGLE_TTS_API_KEY},
+            json=payload,
+        )
+    if response.status_code >= 400:
+        raise RuntimeError(f"Google TTS {response.status_code}: {response.text[:300]}")
+    data = response.json()
+    import base64
+    return base64.b64decode(data["audioContent"])
+
+async def synthesize_elevenlabs(text: str, voice_id: str, speed: float) -> bytes:
+    if not ELEVENLABS_API_KEY:
+        raise RuntimeError("ElevenLabs is not configured")
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+            headers={"xi-api-key": ELEVENLABS_API_KEY, "Content-Type": "application/json"},
+            json={
+                "text": text,
+                "model_id": "eleven_turbo_v2_5",
+                "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "speed": speed},
+            },
+        )
+    if response.status_code >= 400:
+        raise RuntimeError(f"ElevenLabs {response.status_code}: {response.text[:300]}")
+    return response.content
 
 @api_router.get("/tts/voices")
 async def list_voices():
+    voices = []
+    if GOOGLE_TTS_API_KEY:
+        voices.extend([
+            {"id": "en-US-Neural2-F", "label": "Google Neural F", "gender": "female"},
+            {"id": "en-US-Neural2-D", "label": "Google Neural D", "gender": "male"},
+            {"id": "en-US-Wavenet-A", "label": "Google WaveNet A", "gender": "female"},
+        ])
+    voices.append({"id": "piper", "label": "Piper Natural", "gender": "neutral"})
     return {
-        "voices": [{"id": "default", "label": "Piper Natural", "gender": "neutral"}],
-        "default": "default",
-        "available": voice is not None,
+        "voices": voices,
+        "default": "en-US-Neural2-F" if GOOGLE_TTS_API_KEY else "piper",
+        "available": voice is not None or bool(GOOGLE_TTS_API_KEY),
+        "google": bool(GOOGLE_TTS_API_KEY),
+        "elevenlabs": bool(ELEVENLABS_API_KEY),
     }
 
 @api_router.post("/tts")
 async def synthesize(req: TtsRequest):
-    if not voice:
-        raise HTTPException(status_code=503, detail="TTS voice not loaded")
-    
     try:
-        # Piper's synthesize method writes WAV data directly to the stream.
-        # It handles the header, sample rate, etc. internally based on the model.
-        output = io.BytesIO()
-        voice.synthesize(req.text, output)
-        return Response(content=output.getvalue(), media_type="audio/wav")
+        if req.provider == "google":
+            try:
+                return Response(content=await synthesize_google(req.text, req.voice, req.speed), media_type="audio/mpeg")
+            except Exception as google_error:
+                logging.warning(f"Google TTS unavailable; using Piper fallback: {google_error}")
+        return Response(content=await synthesize_piper(req.text), media_type="audio/wav")
     except Exception as e:
         logging.error(f"TTS generation failed: {str(e)}")
         raise HTTPException(status_code=500, detail="Audio generation failed")
+
+@api_router.post("/tts/elevenlabs")
+async def elevenlabs_tts(req: TtsRequest):
+    voice_id = req.voice or "21m00Tcm4TlvDq8ikWAM"
+    try:
+        return Response(content=await synthesize_elevenlabs(req.text, voice_id, req.speed), media_type="audio/mpeg")
+    except Exception as e:
+        logging.error(f"ElevenLabs generation failed: {str(e)}")
+        raise HTTPException(status_code=502, detail="ElevenLabs TTS unavailable")
 
 # ---------- Sync Endpoints ----------
 @api_router.get("/sync/progress")

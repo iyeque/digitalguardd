@@ -11,11 +11,12 @@ export const DEFAULTS = {
   bgMusicEnabled: false, // for rhymes page
   // Voice routing. Device speech is the safe, predictable default.
   useCloudTts: false,
-  cloudProvider: 'browser', // 'openai' | 'elevenlabs' | 'browser'
+  cloudProvider: 'browser', // 'google' | 'elevenlabs' | 'browser'
   voiceRoutingConfigured: true,
-  cloudVoice: 'nova',    // OpenAI: alloy|ash|coral|echo|fable|nova|onyx|sage|shimmer
+  cloudVoice: 'en-US-Neural2-F', // Google Cloud voice ID
   elevenlabsVoiceId: '21m00Tcm4TlvDq8ikWAM',
-  elevenlabsApiKey: '',  // read from Vercel env at build/runtime
+  // Retained only for migration compatibility; the secret is now server-side.
+  elevenlabsApiKey: '',
   parentVoiceEnabled: true, // matching caregiver clips always take priority
   parentVoiceMode: 'preferred', // exact parent clips first, then device speech
   parentVoiceConsent: false, // future cloud cloning requires explicit consent
@@ -46,7 +47,10 @@ const read = () => {
     if (!Object.prototype.hasOwnProperty.call(parsed, 'voiceRoutingConfigured')) {
       return { ...DEFAULTS, ...parsed, useCloudTts: false, cloudProvider: 'browser', voiceRoutingConfigured: true };
     }
-    return { ...DEFAULTS, ...parsed };
+    const migrated = parsed.cloudProvider === 'openai'
+      ? { ...parsed, cloudProvider: 'google', cloudVoice: parsed.cloudVoice === 'nova' ? DEFAULTS.cloudVoice : parsed.cloudVoice }
+      : parsed;
+    return { ...DEFAULTS, ...migrated };
   } catch (_) { return { ...DEFAULTS }; }
 };
 

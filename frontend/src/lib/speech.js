@@ -1,5 +1,5 @@
 import { getSettings, inferGender } from "@/lib/voice-settings";
-import { cloudSpeak, stopCloudAudio, warmCloud } from "@/lib/tts-client";
+import { cloudSpeak, piperSpeak, stopCloudAudio, warmCloud } from "@/lib/tts-client";
 import { elevenSpeak, stopElevenAudio } from "@/lib/tts-elevenlabs";
 import { tryPlayCustom, hasClip, stopCustom } from "@/lib/voice-clips";
 
@@ -141,17 +141,22 @@ export const speak = async (text, opts = {}) => {
       browserSpeak(text, opts);
       return;
     }
-    if (latestSettings.cloudProvider === 'openai') {
+    if (latestSettings.cloudProvider === 'google') {
       try {
         await cloudSpeak(text, opts);
         return;
-      } catch (_) { /* fall through */ }
+      } catch (_) { /* try Piper below */ }
     }
     if (latestSettings.cloudProvider === 'elevenlabs') {
       try {
         await elevenSpeak(text, opts);
         return;
-      } catch (_) { /* fall through */ }
+      } catch (_) {
+        try {
+          await piperSpeak(text, opts);
+          return;
+        } catch (_) { /* fall through to device speech */ }
+      }
     }
     browserSpeak(text, opts);
   });
